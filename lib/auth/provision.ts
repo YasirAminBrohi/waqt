@@ -20,88 +20,63 @@ const DEFAULT_INCOME_CATEGORIES = [
 ];
 
 export async function provisionNewUser(userId: string) {
-  await prisma.$transaction(async (tx) => {
-    await tx.userPreferences.upsert({
-      where: { userId },
-      update: {},
-      create: {
-        userId,
-        timezone: process.env.WAQT_DEFAULT_TIMEZONE || "Asia/Karachi",
-        currency: process.env.WAQT_DEFAULT_CURRENCY || "PKR",
-        dateFormat: process.env.WAQT_DEFAULT_DATE_FORMAT || "DD/MM/YYYY",
-        timeFormat: process.env.WAQT_DEFAULT_TIME_FORMAT || "12h",
-        weekStartsOn: Number(process.env.WAQT_DEFAULT_WEEK_START || "1"),
-      },
-    });
-
-    const existingCal = await tx.calendar.findFirst({ where: { userId } });
-    if (!existingCal) {
-      await tx.calendar.create({
-        data: {
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.userPreferences.upsert({
+        where: { userId },
+        update: {},
+        create: {
           userId,
-          name: "Personal",
-          color: "#4F46E5",
-          isDefault: true,
-          isVisible: true,
+          timezone: process.env.WAQT_DEFAULT_TIMEZONE || "Asia/Karachi",
+          currency: process.env.WAQT_DEFAULT_CURRENCY || "PKR",
+          dateFormat: process.env.WAQT_DEFAULT_DATE_FORMAT || "DD/MM/YYYY",
+          timeFormat: process.env.WAQT_DEFAULT_TIME_FORMAT || "12h",
+          weekStartsOn: Number(process.env.WAQT_DEFAULT_WEEK_START || "1"),
         },
       });
-    }
 
-    for (const cat of DEFAULT_EXPENSE_CATEGORIES) {
-      await tx.financeCategory.upsert({
-        where: {
-          userId_name_type: {
+      const existingCal = await tx.calendar.findFirst({ where: { userId } });
+      if (!existingCal) {
+        await tx.calendar.create({
+          data: {
+            userId,
+            name: "Personal",
+            color: "#4F46E5",
+            isDefault: true,
+            isVisible: true,
+          },
+        });
+      }
+
+      await tx.financeCategory.createMany({
+        data: [
+          ...DEFAULT_EXPENSE_CATEGORIES.map((cat) => ({
             userId,
             name: cat.name,
             type: TransactionType.EXPENSE,
-          },
-        },
-        update: {},
-        create: {
-          userId,
-          name: cat.name,
-          type: TransactionType.EXPENSE,
-          color: cat.color,
-          icon: cat.icon,
-        },
-      });
-    }
-
-    for (const cat of DEFAULT_INCOME_CATEGORIES) {
-      await tx.financeCategory.upsert({
-        where: {
-          userId_name_type: {
+            color: cat.color,
+            icon: cat.icon,
+          })),
+          ...DEFAULT_INCOME_CATEGORIES.map((cat) => ({
             userId,
             name: cat.name,
             type: TransactionType.INCOME,
-          },
-        },
-        update: {},
-        create: {
-          userId,
-          name: cat.name,
-          type: TransactionType.INCOME,
-          color: cat.color,
-          icon: cat.icon,
-        },
+            color: cat.color,
+            icon: cat.icon,
+          })),
+        ],
+        skipDuplicates: true,
       });
-    }
 
-    const categories = Object.values(AIActionCategory);
-    for (const category of categories) {
-      await tx.aIPermission.upsert({
-        where: { userId_category: { userId, category } },
-        update: {},
-        create: {
+      await tx.aIPermission.createMany({
+        data: Object.values(AIActionCategory).map((category) => ({
           userId,
           category,
-          level:
-            category === AIActionCategory.FINANCE ||
-            category === AIActionCategory.EMAIL
-              ? AIPermissionLevel.APPROVE
-              : AIPermissionLevel.APPROVE,
-        },
+          level: AIPermissionLevel.APPROVE,
+        })),
+        skipDuplicates: true,
       });
-    }
-  });
+    },
+    { maxWait: 10_000, timeout: 20_000 }
+  );
 }

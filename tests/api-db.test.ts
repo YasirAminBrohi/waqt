@@ -11,16 +11,20 @@ let userBId = "";
 describe("PostgreSQL Domain & Security Integration", () => {
   beforeAll(async () => {
     const ts = Date.now();
-    const uA = await prisma.user.create({
-      data: { email: `test-a-${ts}@waqt.local`, name: "Test A" },
-    });
-    const uB = await prisma.user.create({
-      data: { email: `test-b-${ts}@waqt.local`, name: "Test B" },
-    });
+    const [uA, uB] = await Promise.all([
+      prisma.user.create({
+        data: { email: `test-a-${ts}@waqt.local`, name: "Test A" },
+      }),
+      prisma.user.create({
+        data: { email: `test-b-${ts}@waqt.local`, name: "Test B" },
+      }),
+    ]);
     userAId = uA.id;
     userBId = uB.id;
-    await provisionNewUser(userAId);
-    await provisionNewUser(userBId);
+    await Promise.all([
+      provisionNewUser(userAId),
+      provisionNewUser(userBId),
+    ]);
   });
 
   afterAll(async () => {
