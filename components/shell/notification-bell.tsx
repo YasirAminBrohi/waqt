@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Bell, Check, Clock, Plus, Trash2, BellRing } from "lucide-react";
+import { Bell, Check, Clock, Plus, Trash2, BellRing, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -35,6 +35,7 @@ export function NotificationBell() {
   const [open, setOpen] = React.useState(false);
   const [items, setItems] = React.useState<NotificationItem[]>([]);
   const [reminders, setReminders] = React.useState<ReminderItem[]>([]);
+  const [toasts, setToasts] = React.useState<NotificationItem[]>([]);
   const [tab, setTab] = React.useState<"inbox" | "reminders">("inbox");
 
   // Custom reminder form (defaults to 2h before deadline)
@@ -56,14 +57,24 @@ export function NotificationBell() {
         setItems(nextItems);
         setReminders((data.reminders ?? []) as ReminderItem[]);
 
-        if (
-          initializedRef.current &&
-          typeof window !== "undefined" &&
-          "Notification" in window &&
-          window.Notification.permission === "granted"
-        ) {
-          for (const n of nextItems) {
-            if (!n.isRead && !seenIdsRef.current.has(n.id)) {
+        const newlyArrived = initializedRef.current
+          ? nextItems.filter((n) => !n.isRead && !seenIdsRef.current.has(n.id))
+          : [];
+
+        if (newlyArrived.length > 0) {
+          setToasts((prev) => [...newlyArrived.slice(0, 3), ...prev].slice(0, 3));
+          for (const n of newlyArrived) {
+            setTimeout(() => {
+              setToasts((prev) => prev.filter((t) => t.id !== n.id));
+            }, 8000);
+          }
+
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            window.Notification.permission === "granted"
+          ) {
+            for (const n of newlyArrived) {
               new window.Notification(`WAQT · ${n.title}`, {
                 body: n.body || "Upcoming reminder",
               });
@@ -88,14 +99,16 @@ export function NotificationBell() {
     void Promise.resolve().then(() => load());
     const interval = setInterval(() => {
       void load();
-    }, 60_000);
-    const onFocus = () => {
+    }, 15_000);
+    const onRefresh = () => {
       void load();
     };
-    window.addEventListener("focus", onFocus);
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener("waqt:refresh-notifications", onRefresh);
     return () => {
       clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("waqt:refresh-notifications", onRefresh);
     };
   }, [load]);
 
@@ -154,21 +167,61 @@ export function NotificationBell() {
         )}
       </Button>
 
+      {/* In-app live reminder toast stack */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-surface)] p-3 shadow-lg flex items-start justify-between gap-2"
+            >
+              <Link
+                href={t.linkUrl || "/"}
+                onClick={() =>
+                  setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                }
+                className="min-w-0 flex-1"
+              >
+                <p className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <BellRing className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                  <span className="truncate">{t.title}</span>
+                </p>
+                {t.body && (
+                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {t.body}
+                  </p>
+                )}
+              </Link>
+              <button
+                type="button"
+                onClick={() =>
+                  setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                }
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                aria-label="Dismiss alert"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader className="flex flex-row items-center justify-between pr-6 gap-2">
             <DialogTitle>Notifications &amp; Reminders</DialogTitle>
             <div className="flex items-center gap-1.5">
               {supportsNotifications && browserPerm !== "granted" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={enableBrowserNotifications}
-                  >
-                    <BellRing className="h-3.5 w-3.5" />
-                    Enable Alerts
-                  </Button>
-                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={enableBrowserNotifications}
+                >
+                  <BellRing className="h-3.5 w-3.5" />
+                  Enable Alerts
+                </Button>
+              )}
               {unreadCount > 0 && (
                 <Button variant="ghost" size="sm" onClick={markAllRead}>
                   <Check className="h-3.5 w-3.5" />

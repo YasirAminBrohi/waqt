@@ -22,6 +22,7 @@ const updateEventSchema = z.object({
   color: z.string().max(20).nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
   calendarId: z.string().uuid().optional(),
+  reminderMinutesBefore: z.number().int().min(0).max(10080).optional(),
 });
 
 export async function PATCH(
@@ -56,10 +57,17 @@ export async function PATCH(
             excludeEventId: existing.id,
           });
 
+    const {
+      reminderMinutesBefore,
+      startTime: _ignoredStart,
+      endTime: _ignoredEnd,
+      ...updateData
+    } = parsed;
+
     const event = await prisma.calendarEvent.update({
       where: { id: existing.id },
       data: {
-        ...parsed,
+        ...updateData,
         startTime,
         endTime,
       },
@@ -81,6 +89,7 @@ export async function PATCH(
       targetId: event.id,
       title: `Upcoming event: ${event.title}`,
       dueAt: startTime,
+      reminderMinutesBefore,
     });
 
     return NextResponse.json({ event, conflicts });

@@ -134,6 +134,7 @@ export default function CalendarPage() {
     setLocation("");
     setRecurrence("");
     setNotes("");
+    setReminderMin("120");
     setConflicts([]);
     setModalOpen(true);
   }
@@ -148,6 +149,7 @@ export default function CalendarPage() {
     setLocation(ev.location ?? "");
     setRecurrence(ev.recurrenceRule ?? "");
     setNotes(ev.notes ?? "");
+    setReminderMin("120");
     setConflicts([]);
     setModalOpen(true);
   }
@@ -179,6 +181,7 @@ export default function CalendarPage() {
       } else {
         setModalOpen(false);
       }
+      window.dispatchEvent(new Event("waqt:refresh-notifications"));
       await load();
     }
   }
@@ -187,6 +190,7 @@ export default function CalendarPage() {
     if (!editingId) return;
     await fetch(`/api/events/${editingId}`, { method: "DELETE" });
     setModalOpen(false);
+    window.dispatchEvent(new Event("waqt:refresh-notifications"));
     await load();
   }
 

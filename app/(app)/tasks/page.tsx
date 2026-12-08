@@ -100,6 +100,7 @@ export default function TasksPage() {
     });
     setNewTitle("");
     setNewDue("");
+    window.dispatchEvent(new Event("waqt:refresh-notifications"));
     await load();
   }
 

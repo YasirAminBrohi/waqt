@@ -178,6 +178,7 @@ export default function FinancePage() {
       setLoanDueAt("");
       setLoanNotes("");
       setLoanGivenAt(nowLocalInput());
+      window.dispatchEvent(new Event("waqt:refresh-notifications"));
       await load();
     }
   }
