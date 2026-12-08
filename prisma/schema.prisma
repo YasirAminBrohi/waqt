@@ -1,0 +1,1413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum ThemeMode {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum EventSource {
+  WAQT
+  GOOGLE
+}
+
+enum ParticipantResponse {
+  ACCEPTED
+  DECLINED
+  TENTATIVE
+  NEEDS_ACTION
+}
+
+enum SyncStatus {
+  SYNCED
+  PENDING_PUSH
+  CONFLICT
+  ERROR
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  DISMISSED
+}
+
+enum TaskStatus {
+  INBOX
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum ChapterStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  NEEDS_REVISION
+}
+
+enum AssignmentStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+enum StudySessionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum MeetingType {
+  PROFESSIONAL
+  UNIVERSITY
+  MEETUP
+  CONFERENCE
+  HACKATHON
+  APPOINTMENT
+  SOCIAL
+  DEADLINE
+}
+
+enum GoalHorizon {
+  DAILY
+  WEEKLY
+  MONTHLY
+  LONG_TERM
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  ARCHIVED
+}
+
+enum HabitFrequency {
+  DAILY
+  WEEKLY
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum SubscriptionFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum ReadingStatus {
+  TO_READ
+  READING
+  COMPLETED
+  DROPPED
+}
+
+enum MediaType {
+  BOOK
+  ARTICLE
+}
+
+enum BookingType {
+  TRANSPORT
+  ACCOMMODATION
+  ACTIVITY
+}
+
+enum IntegrationProvider {
+  GOOGLE
+}
+
+enum IntegrationStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+  REVOKED
+}
+
+enum GmailExtractedType {
+  MEETING_INVITE
+  DEADLINE
+  APPOINTMENT
+  TASK
+  NONE
+}
+
+enum GmailRefStatus {
+  NEW
+  CONVERTED
+  DISMISSED
+}
+
+enum AIProvider {
+  OPENAI
+  GEMINI
+  ANTHROPIC
+  COMPATIBLE
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum AIPermissionLevel {
+  SUGGEST
+  APPROVE
+  AUTO
+}
+
+enum AIActionCategory {
+  TASKS
+  CALENDAR
+  STUDY
+  NOTES
+  PROJECTS
+  FINANCE
+  GOALS
+  HEALTH
+  READING
+  TRAVEL
+  MEETINGS
+  EMAIL
+}
+
+enum AIActionStatus {
+  PENDING
+  APPROVED
+  EXECUTED
+  REJECTED
+  UNDONE
+  FAILED
+}
+
+// ============================================================================
+// IDENTITY & PREFERENCES
+// ============================================================================
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String?
+  email         String    @unique
+  emailVerified DateTime? @db.Timestamptz(3)
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  accounts            Account[]
+  sessions            Session[]
+  preferences         UserPreferences?
+  calendars           Calendar[]
+  calendarEvents      CalendarEvent[]
+  reminders           Reminder[]
+  tasks               Task[]
+  tags                Tag[]
+  projects            Project[]
+  semesters           Semester[]
+  courses             Course[]
+  chapters            Chapter[]
+  assignments         Assignment[]
+  studySessions       StudySession[]
+  noteFolders         NoteFolder[]
+  notes               Note[]
+  attachments         Attachment[]
+  meetings            Meeting[]
+  goals               Goal[]
+  habits              Habit[]
+  habitEntries        HabitEntry[]
+  financeCategories   FinanceCategory[]
+  transactions        Transaction[]
+  budgets             Budget[]
+  savingsGoals        SavingsGoal[]
+  subscriptions       Subscription[]
+  activityLogs        ActivityLog[]
+  sleepLogs           SleepLog[]
+  hydrationLogs       HydrationLog[]
+  wellnessRoutines    WellnessRoutine[]
+  wellnessCheckIns    WellnessCheckIn[]
+  books               Book[]
+  readingSessions     ReadingSession[]
+  highlights          Highlight[]
+  trips               Trip[]
+  integrations        Integration[]
+  gmailReferences     GmailReference[]
+  aiProviderConfigs   AIProviderConfig[]
+  aiConversations     AIConversation[]
+  aiPermissions       AIPermission[]
+  aiActions           AIAction[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  dailyNotes          DailyNote[]
+}
+
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime @db.Timestamptz(3)
+
+  @@unique([identifier, token])
+}
+
+model UserPreferences {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @db.Uuid
+  timezone        String    @default("Asia/Karachi")
+  currency        String    @default("PKR")
+  dateFormat      String    @default("DD/MM/YYYY")
+  timeFormat      String    @default("12h")
+  weekStartsOn    Int       @default(1) // 1 = Monday
+  language        String    @default("en")
+  theme           ThemeMode @default(SYSTEM)
+  workStartHour   Int       @default(9)
+  workEndHour     Int       @default(18)
+  bufferMinutes   Int       @default(15)
+  dailyHydrationGoalMl Int  @default(2500)
+  dailySleepGoalMin    Int  @default(480)
+  dashboardLayout Json?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  dateKey   String   // YYYY-MM-DD in user timezone
+  content   String   @default("") @db.Text
+  reflection String? @db.Text
+  energy    Int?     // 1-5
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+  @@index([userId, dateKey])
+}
+
+// ============================================================================
+// CALENDAR & REMINDERS
+// ============================================================================
+
+model Calendar {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @db.Uuid
+  name               String
+  color              String   @default("#4F46E5")
+  isDefault          Boolean  @default(false)
+  isVisible          Boolean  @default(true)
+  isReadOnly         Boolean  @default(false)
+  externalCalendarId String?
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events         CalendarEvent[]
+  googleMappings GoogleCalendarMapping[]
+
+  @@index([userId])
+}
+
+model CalendarEvent {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @db.Uuid
+  calendarId     String      @db.Uuid
+  title          String
+  description    String?     @db.Text
+  startTime      DateTime    @db.Timestamptz(3)
+  endTime        DateTime    @db.Timestamptz(3)
+  timezone       String      @default("Asia/Karachi")
+  isAllDay       Boolean     @default(false)
+  location       String?
+  meetingLink    String?
+  recurrenceRule String?
+  category       String?
+  color          String?
+  notes          String?     @db.Text
+  source         EventSource @default(WAQT)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  calendar       Calendar                @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  participants   EventParticipant[]
+  googleMappings GoogleCalendarMapping[]
+  tasks          Task[]
+  studySessions  StudySession[]
+  meeting        Meeting?
+  attachments    Attachment[]
+
+  @@index([userId, startTime, endTime])
+  @@index([calendarId])
+}
+
+model EventParticipant {
+  id             String              @id @default(uuid()) @db.Uuid
+  eventId        String              @db.Uuid
+  name           String?
+  email          String
+  responseStatus ParticipantResponse @default(NEEDS_ACTION)
+  isOrganizer    Boolean             @default(false)
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, email])
+  @@index([eventId])
+}
+
+model Reminder {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @db.Uuid
+  targetType String         // TASK | EVENT | STUDY_SESSION | SUBSCRIPTION | TRIP | ASSIGNMENT
+  targetId   String         @db.Uuid
+  title      String
+  remindAt   DateTime       @db.Timestamptz(3)
+  status     ReminderStatus @default(PENDING)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, remindAt])
+}
+
+model GoogleCalendarMapping {
+  id                 String     @id @default(uuid()) @db.Uuid
+  calendarId         String     @db.Uuid
+  eventId            String?    @db.Uuid
+  externalCalendarId String
+  externalEventId    String?
+  etag               String?
+  syncStatus         SyncStatus @default(SYNCED)
+  lastSyncedAt       DateTime?  @db.Timestamptz(3)
+  conflictPayload    Json?
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+
+  calendar Calendar       @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  event    CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@unique([externalCalendarId, externalEventId])
+  @@index([calendarId])
+  @@index([eventId])
+}
+
+// ============================================================================
+// TASKS & PROJECTS
+// ============================================================================
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @db.Uuid
+  title       String
+  description String?       @db.Text
+  status      ProjectStatus @default(ACTIVE)
+  priority    Priority      @default(MEDIUM)
+  color       String        @default("#4F46E5")
+  startDate   DateTime?     @db.Timestamptz(3)
+  deadline    DateTime?     @db.Timestamptz(3)
+  notes       String?       @db.Text
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  milestones  ProjectMilestone[]
+  tasks       Task[]
+  attachments Attachment[]
+
+  @@index([userId, status])
+}
+
+model ProjectMilestone {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @db.Uuid
+  title       String
+  description String?
+  dueDate     DateTime? @db.Timestamptz(3)
+  isCompleted Boolean   @default(false)
+  completedAt DateTime? @db.Timestamptz(3)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model Tag {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  color     String   @default("#64748B")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks TaskTag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Task {
+  id               String     @id @default(uuid()) @db.Uuid
+  userId           String     @db.Uuid
+  title            String
+  description      String?    @db.Text
+  priority         Priority   @default(MEDIUM)
+  status           TaskStatus @default(TODO)
+  startDate        DateTime?  @db.Timestamptz(3)
+  dueDate          DateTime?  @db.Timestamptz(3)
+  scheduledStart   DateTime?  @db.Timestamptz(3)
+  scheduledEnd     DateTime?  @db.Timestamptz(3)
+  estimatedMinutes Int?
+  actualMinutes    Int?
+  recurrenceRule   String?
+  notes            String?    @db.Text
+  isDailyPriority  Boolean    @default(false)
+  completedAt      DateTime?  @db.Timestamptz(3)
+  sortOrder        Int        @default(0)
+
+  projectId       String? @db.Uuid
+  courseId        String? @db.Uuid
+  chapterId       String? @db.Uuid
+  calendarEventId String? @db.Uuid
+  meetingId       String? @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project       Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  course        Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  chapter       Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  calendarEvent CalendarEvent?   @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  meeting       Meeting?         @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  subtasks      Subtask[]
+  tags          TaskTag[]
+  dependencies  TaskDependency[] @relation("TaskDependsOn")
+  dependents    TaskDependency[] @relation("TaskDependedBy")
+  attachments   Attachment[]
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([userId, scheduledStart])
+  @@index([projectId])
+  @@index([courseId])
+  @@index([chapterId])
+}
+
+model Subtask {
+  id          String   @id @default(uuid()) @db.Uuid
+  taskId      String   @db.Uuid
+  title       String
+  isCompleted Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model TaskDependency {
+  id              String @id @default(uuid()) @db.Uuid
+  taskId          String @db.Uuid
+  dependsOnTaskId String @db.Uuid
+
+  task          Task @relation("TaskDependsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTask Task @relation("TaskDependedBy", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId])
+}
+
+model TaskTag {
+  taskId String @db.Uuid
+  tagId  String @db.Uuid
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+}
+
+// ============================================================================
+// ACADEMICS & STUDY
+// ============================================================================
+
+model Semester {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  academicYear String    // e.g. "2026-2027"
+  name         String    // e.g. "Fall 2026"
+  startDate    DateTime? @db.Timestamptz(3)
+  endDate      DateTime? @db.Timestamptz(3)
+  isCurrent    Boolean   @default(false)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courses Course[]
+
+  @@index([userId, isCurrent])
+}
+
+model Course {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  semesterId  String   @db.Uuid
+  name        String
+  code        String
+  instructor  String?
+  description String?  @db.Text
+  color       String   @default("#4F46E5")
+  credits     Float?
+  resources   Json?    // Array of { title, url, type }
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semester      Semester       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  chapters      Chapter[]
+  assignments   Assignment[]
+  studySessions StudySession[]
+  tasks         Task[]
+
+  @@index([userId, semesterId])
+}
+
+model Chapter {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  courseId          String        @db.Uuid
+  title             String
+  description       String?       @db.Text
+  sortOrder         Int           @default(0)
+  status            ChapterStatus @default(NOT_STARTED)
+  estimatedMinutes  Int           @default(60)
+  actualMinutes     Int           @default(0)
+  notes             String?       @db.Text
+  referenceLinks    Json?         // [{ title, url }]
+  practiceQuestions Json?         // [{ question, answer, mastered }]
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course        Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  assignments   Assignment[]
+  studySessions StudySession[]
+  tasks         Task[]
+  attachments   Attachment[]
+
+  @@index([userId, courseId])
+}
+
+model Assignment {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  courseId    String           @db.Uuid
+  chapterId   String?          @db.Uuid
+  title       String
+  description String?          @db.Text
+  dueDate     DateTime?        @db.Timestamptz(3)
+  status      AssignmentStatus @default(PENDING)
+  weight      Float?
+  score       String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapter Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+
+  @@index([userId, dueDate])
+  @@index([courseId])
+}
+
+model StudySession {
+  id              String             @id @default(uuid()) @db.Uuid
+  userId          String             @db.Uuid
+  courseId        String             @db.Uuid
+  chapterId       String?            @db.Uuid
+  calendarEventId String?            @db.Uuid
+  title           String
+  plannedStart    DateTime           @db.Timestamptz(3)
+  plannedEnd      DateTime           @db.Timestamptz(3)
+  actualMinutes   Int?
+  status          StudySessionStatus @default(PLANNED)
+  notes           String?            @db.Text
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course        Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  chapter       Chapter?       @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  calendarEvent CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+
+  @@index([userId, plannedStart])
+  @@index([courseId])
+}
+
+// ============================================================================
+// NOTES & KNOWLEDGE
+// ============================================================================
+
+model NoteFolder {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  parentId  String?  @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent   NoteFolder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children NoteFolder[] @relation("FolderHierarchy")
+  notes    Note[]
+
+  @@index([userId])
+}
+
+model Note {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  folderId   String?  @db.Uuid
+  title      String
+  content    String   @default("") @db.Text
+  blocks     Json?    // Structured blocks (heading, paragraph, list, checklist, image, link)
+  tags       String[] @default([])
+  isPinned   Boolean  @default(false)
+  isFavorite Boolean  @default(false)
+  linkedType String?  // PROJECT | COURSE | CHAPTER | TASK | EVENT | MEETING | BOOK | TRIP
+  linkedId   String?  @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder      NoteFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
+
+  @@index([userId, isPinned, isFavorite])
+  @@index([folderId])
+}
+
+model Attachment {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  storageKey      String
+  storageProvider String   @default("LOCAL") // R2 | LOCAL
+  category        String?  // HANDWRITTEN_NOTE | PDF | SLIDE | RECEIPT | IMAGE | DOCUMENT
+  linkedType      String?
+  linkedId        String?  @db.Uuid
+  noteId          String?  @db.Uuid
+  chapterId       String?  @db.Uuid
+  taskId          String?  @db.Uuid
+  projectId       String?  @db.Uuid
+  calendarEventId String?  @db.Uuid
+  transactionId   String?  @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note          Note?          @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  chapter       Chapter?       @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  task          Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  calendarEvent CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  transaction   Transaction?   @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([chapterId])
+  @@index([noteId])
+}
+
+// ============================================================================
+// MEETINGS
+// ============================================================================
+
+model Meeting {
+  id              String      @id @default(uuid()) @db.Uuid
+  userId          String      @db.Uuid
+  calendarEventId String?     @unique @db.Uuid
+  title           String
+  type            MeetingType @default(PROFESSIONAL)
+  startTime       DateTime    @db.Timestamptz(3)
+  endTime         DateTime    @db.Timestamptz(3)
+  location        String?
+  meetingLink     String?
+  participants    Json?       // [{ name, email, role }]
+  notes           String?     @db.Text
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  calendarEvent CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  agendaItems   MeetingAgenda[]
+  decisions     MeetingDecision[]
+  followUpTasks Task[]
+
+  @@index([userId, startTime])
+}
+
+model MeetingAgenda {
+  id              String  @id @default(uuid()) @db.Uuid
+  meetingId       String  @db.Uuid
+  title           String
+  durationMinutes Int?
+  isCompleted     Boolean @default(false)
+  sortOrder       Int     @default(0)
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+}
+
+model MeetingDecision {
+  id        String   @id @default(uuid()) @db.Uuid
+  meetingId String   @db.Uuid
+  summary   String   @db.Text
+  owner     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+}
+
+// ============================================================================
+// GOALS & HABITS
+// ============================================================================
+
+model Goal {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @db.Uuid
+  title        String
+  description  String?     @db.Text
+  horizon      GoalHorizon @default(MONTHLY)
+  status       GoalStatus  @default(ACTIVE)
+  targetValue  Float       @default(100)
+  currentValue Float       @default(0)
+  unit         String      @default("%")
+  targetDate   DateTime?   @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, horizon, status])
+}
+
+model Habit {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  name          String
+  description   String?
+  frequency     HabitFrequency @default(DAILY)
+  targetCount   Int            @default(1)
+  color         String         @default("#4F46E5")
+  currentStreak Int            @default(0)
+  longestStreak Int            @default(0)
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries HabitEntry[]
+
+  @@index([userId, isActive])
+}
+
+model HabitEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  habitId   String   @db.Uuid
+  dateKey   String   // YYYY-MM-DD
+  count     Int      @default(1)
+  completed Boolean  @default(true)
+  notes     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, dateKey])
+  @@index([userId, dateKey])
+}
+
+// ============================================================================
+// FINANCE
+// ============================================================================
+
+model FinanceCategory {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @db.Uuid
+  name      String
+  type      TransactionType
+  color     String          @default("#4F46E5")
+  icon      String?
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions      Transaction[]
+  budgetAllocations BudgetAllocation[]
+
+  @@unique([userId, name, type])
+  @@index([userId])
+}
+
+model Transaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  userId        String          @db.Uuid
+  categoryId    String?         @db.Uuid
+  tripId        String?         @db.Uuid
+  type          TransactionType
+  amount        Decimal         @db.Decimal(14, 2)
+  currency      String          @default("PKR")
+  date          DateTime        @db.Timestamptz(3)
+  paymentMethod String?
+  description   String
+  notes         String?         @db.Text
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  trip        Trip?            @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
+
+  @@index([userId, date])
+  @@index([categoryId])
+  @@index([tripId])
+}
+
+model Budget {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  month      Int
+  year       Int
+  totalLimit Decimal  @db.Decimal(14, 2)
+  currency   String   @default("PKR")
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  allocations BudgetAllocation[]
+
+  @@unique([userId, month, year])
+  @@index([userId])
+}
+
+model BudgetAllocation {
+  id                    String  @id @default(uuid()) @db.Uuid
+  budgetId              String  @db.Uuid
+  categoryId            String  @db.Uuid
+  limitAmount           Decimal @db.Decimal(14, 2)
+  alertThresholdPercent Int     @default(80)
+
+  budget   Budget          @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  category FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([budgetId, categoryId])
+}
+
+model SavingsGoal {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  name          String
+  targetAmount  Decimal   @db.Decimal(14, 2)
+  currentAmount Decimal   @default(0) @db.Decimal(14, 2)
+  currency      String    @default("PKR")
+  targetDate    DateTime? @db.Timestamptz(3)
+  notes         String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Subscription {
+  id                 String                @id @default(uuid()) @db.Uuid
+  userId             String                @db.Uuid
+  name               String
+  amount             Decimal               @db.Decimal(14, 2)
+  currency           String                @default("PKR")
+  frequency          SubscriptionFrequency @default(MONTHLY)
+  nextBillingDate    DateTime              @db.Timestamptz(3)
+  reminderDaysBefore Int                   @default(3)
+  isActive           Boolean               @default(true)
+  notes              String?
+  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, nextBillingDate])
+}
+
+// ============================================================================
+// HEALTH & WELLNESS
+// ============================================================================
+
+model ActivityLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  activityType    String
+  durationMinutes Int
+  calories        Int?
+  distanceKm      Float?
+  date            DateTime @db.Timestamptz(3)
+  notes           String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+model SleepLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  sleepStart      DateTime @db.Timestamptz(3)
+  sleepEnd        DateTime @db.Timestamptz(3)
+  durationMinutes Int
+  quality         Int?     // 1-5
+  notes           String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sleepEnd])
+}
+
+model HydrationLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  dateKey   String   // YYYY-MM-DD
+  amountMl  Int
+  loggedAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dateKey])
+}
+
+model WellnessRoutine {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  timeOfDay String   @default("MORNING") // MORNING | AFTERNOON | EVENING
+  steps     Json?    // [{ title, done }]
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model WellnessCheckIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  dateKey   String   // YYYY-MM-DD
+  mood      Int      // 1-5
+  energy    Int      // 1-5
+  stress    Int      // 1-5
+  notes     String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+}
+
+// ============================================================================
+// READING
+// ============================================================================
+
+model Book {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @db.Uuid
+  title       String
+  author      String?
+  mediaType   MediaType     @default(BOOK)
+  genre       String?
+  readingList String?
+  url         String?
+  status      ReadingStatus @default(TO_READ)
+  totalPages  Int?
+  currentPage Int           @default(0)
+  rating      Int?
+  notes       String?       @db.Text
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions   ReadingSession[]
+  highlights Highlight[]
+
+  @@index([userId, status])
+}
+
+model ReadingSession {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  bookId          String   @db.Uuid
+  date            DateTime @default(now()) @db.Timestamptz(3)
+  durationMinutes Int
+  pagesRead       Int      @default(0)
+  notes           String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, bookId])
+}
+
+model Highlight {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  bookId    String   @db.Uuid
+  content   String   @db.Text
+  pageRef   String?
+  note      String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId])
+}
+
+// ============================================================================
+// TRAVEL
+// ============================================================================
+
+model Trip {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  name          String
+  destination   String
+  startDate     DateTime @db.Timestamptz(3)
+  endDate       DateTime @db.Timestamptz(3)
+  budget        Decimal? @db.Decimal(14, 2)
+  currency      String   @default("PKR")
+  placesToVisit Json?    // [{ name, visited, notes }]
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itineraryItems ItineraryItem[]
+  bookings       Booking[]
+  packingItems   PackingItem[]
+  transactions   Transaction[]
+
+  @@index([userId, startDate])
+}
+
+model ItineraryItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  tripId    String   @db.Uuid
+  dayNumber Int
+  date      DateTime @db.Timestamptz(3)
+  time      String?
+  title     String
+  location  String?
+  notes     String?  @db.Text
+  sortOrder Int      @default(0)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, dayNumber])
+}
+
+model Booking {
+  id            String      @id @default(uuid()) @db.Uuid
+  tripId        String      @db.Uuid
+  type          BookingType
+  title         String
+  provider      String?
+  referenceCode String?
+  startDate     DateTime?   @db.Timestamptz(3)
+  endDate       DateTime?   @db.Timestamptz(3)
+  cost          Decimal?    @db.Decimal(14, 2)
+  currency      String      @default("PKR")
+  notes         String?     @db.Text
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+}
+
+model PackingItem {
+  id       String  @id @default(uuid()) @db.Uuid
+  tripId   String  @db.Uuid
+  name     String
+  category String  @default("General")
+  quantity Int     @default(1)
+  isPacked Boolean @default(false)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+}
+
+// ============================================================================
+// INTEGRATIONS (GOOGLE CALENDAR & GMAIL)
+// ============================================================================
+
+model Integration {
+  id                    String              @id @default(uuid()) @db.Uuid
+  userId                String              @db.Uuid
+  provider              IntegrationProvider
+  status                IntegrationStatus   @default(CONNECTED)
+  externalAccountEmail  String?
+  scopes                String[]            @default([])
+  encryptedAccessToken  String              @db.Text
+  encryptedRefreshToken String?             @db.Text
+  tokenExpiresAt        DateTime?           @db.Timestamptz(3)
+  selectedCalendarIds   String[]            @default([])
+  createdAt             DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime            @updatedAt @db.Timestamptz(3)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  syncStates SyncState[]
+
+  @@unique([userId, provider])
+  @@index([userId])
+}
+
+model SyncState {
+  id            String    @id @default(uuid()) @db.Uuid
+  integrationId String    @db.Uuid
+  resourceType  String    // CALENDAR | GMAIL
+  resourceKey   String    @default("primary")
+  syncToken     String?   @db.Text
+  cursor        String?
+  lastSyncedAt  DateTime? @db.Timestamptz(3)
+  lastError     String?   @db.Text
+  retryCount    Int       @default(0)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  integration Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@unique([integrationId, resourceType, resourceKey])
+}
+
+model GmailReference {
+  id               String             @id @default(uuid()) @db.Uuid
+  userId           String             @db.Uuid
+  gmailMessageId   String
+  threadId         String
+  subject          String
+  sender           String
+  receivedAt       DateTime           @db.Timestamptz(3)
+  snippet          String?            @db.Text
+  extractedType    GmailExtractedType @default(NONE)
+  extractedPayload Json?
+  status           GmailRefStatus     @default(NEW)
+  linkedRecordType String?
+  linkedRecordId   String?            @db.Uuid
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gmailMessageId])
+  @@index([userId, status])
+}
+
+// ============================================================================
+// AI ENGINE
+// ============================================================================
+
+model AIProviderConfig {
+  id              String     @id @default(uuid()) @db.Uuid
+  userId          String     @db.Uuid
+  provider        AIProvider
+  label           String
+  model           String
+  baseUrl         String?
+  encryptedApiKey String?    @db.Text
+  isDefault       Boolean    @default(false)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDefault])
+}
+
+model AIConversation {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  title         String   @default("New Conversation")
+  contextModule String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AIMessage[]
+  actions  AIAction[]
+
+  @@index([userId, updatedAt])
+}
+
+model AIMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @db.Uuid
+  role           AIMessageRole
+  content        String        @db.Text
+  toolCalls      Json?
+  toolResults    Json?
+  provider       String?
+  model          String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AIPermission {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  category  AIActionCategory
+  level     AIPermissionLevel @default(APPROVE)
+  updatedAt DateTime          @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+}
+
+model AIAction {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  conversationId String?          @db.Uuid
+  actionName     String
+  category       AIActionCategory
+  trigger        String           // CHAT | QUICK_CAPTURE | BRIEFING | SCHEDULE | EMAIL_EXTRACT
+  targetType     String?
+  targetId       String?          @db.Uuid
+  payload        Json
+  beforeState    Json?
+  afterState     Json?
+  status         AIActionStatus   @default(PENDING)
+  errorMessage   String?
+  executedAt     DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation AIConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+}
+
+// ============================================================================
+// SYSTEM (NOTIFICATIONS & AUDIT)
+// ============================================================================
+
+model Notification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  title        String
+  body         String?
+  category     String    @default("SYSTEM") // TASK | EVENT | DEADLINE | STUDY | SUBSCRIPTION | TRIP | AI | SYNC
+  isRead       Boolean   @default(false)
+  linkUrl      String?
+  scheduledFor DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @db.Uuid
+  action       String
+  resourceType String
+  resourceId   String?
+  metadata     Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
