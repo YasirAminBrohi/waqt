@@ -392,6 +392,8 @@ model CalendarEvent {
   color          String?
   notes          String?     @db.Text
   source         EventSource @default(WAQT)
+  externalSource String?
+  externalId     String?
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
 
@@ -404,6 +406,7 @@ model CalendarEvent {
   meeting        Meeting?
   attachments    Attachment[]
 
+  @@unique([userId, externalSource, externalId])
   @@index([userId, startTime, endTime])
   @@index([calendarId])
 }
@@ -540,6 +543,8 @@ model Task {
   chapterId       String? @db.Uuid
   calendarEventId String? @db.Uuid
   meetingId       String? @db.Uuid
+  externalSource  String?
+  externalId      String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -556,6 +561,7 @@ model Task {
   dependents    TaskDependency[] @relation("TaskDependedBy")
   attachments   Attachment[]
 
+  @@unique([userId, externalSource, externalId])
   @@index([userId, status])
   @@index([userId, dueDate])
   @@index([userId, scheduledStart])
@@ -628,10 +634,12 @@ model Course {
   instructor  String?
   description String?  @db.Text
   color       String   @default("#4F46E5")
-  credits     Float?
-  resources   Json?    // Array of { title, url, type }
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  credits        Float?
+  resources      Json?    // Array of { title, url, type }
+  externalSource String?
+  externalId     String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   semester      Semester       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
@@ -640,6 +648,7 @@ model Course {
   studySessions StudySession[]
   tasks         Task[]
 
+  @@unique([userId, externalSource, externalId])
   @@index([userId, semesterId])
 }
 
@@ -678,15 +687,19 @@ model Assignment {
   description String?          @db.Text
   dueDate     DateTime?        @db.Timestamptz(3)
   status      AssignmentStatus @default(PENDING)
-  weight      Float?
-  score       String?
-  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  weight         Float?
+  score          String?
+  externalSource String?
+  externalId     String?
+  externalUrl    String?
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   chapter Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, externalSource, externalId])
   @@index([userId, dueDate])
   @@index([courseId])
 }

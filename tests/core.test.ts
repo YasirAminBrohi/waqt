@@ -5,6 +5,7 @@ import { addMoney, subtractMoney, formatMoney, percentageOf } from "@/lib/utils/
 import { formatDate, formatTime } from "@/lib/utils/date";
 import { parseNaturalLanguageCapture } from "@/lib/ai/nl-parser";
 import { classifyEmailSnippet } from "@/lib/google/gmail-sync";
+import { parseClassroomDueDate } from "@/lib/google/classroom-sync";
 
 describe("Security Crypto & Rate Limiting", () => {
   it("encrypts and decrypts secrets symmetrically using AES-256-GCM", () => {
@@ -88,5 +89,17 @@ describe("Natural Language Capture & Gmail Classifier", () => {
       classifyEmailSnippet("CS-201 Assignment 3 Deadline", "Due Friday 11:59 PM")
         .extractedType
     ).toBe("DEADLINE");
+  });
+
+  it("converts Google Classroom dueDate/dueTime in user timezone to UTC", () => {
+    const dt = parseClassroomDueDate(
+      { year: 2026, month: 12, day: 15 },
+      { hours: 23, minutes: 59 },
+      "Asia/Karachi"
+    );
+    expect(dt).not.toBeNull();
+    // 23:59 PKT (UTC+5) == 18:59 UTC
+    expect(dt!.toISOString()).toBe("2026-12-15T18:59:00.000Z");
+    expect(parseClassroomDueDate(null, null, "Asia/Karachi")).toBeNull();
   });
 });

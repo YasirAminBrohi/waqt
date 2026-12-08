@@ -18,6 +18,7 @@ import {
   syncGoogleCalendars,
 } from "@/lib/google/calendar-sync";
 import { discoverRelevantGmailMessages } from "@/lib/google/gmail-sync";
+import { syncGoogleClassroom } from "@/lib/google/classroom-sync";
 
 export async function GET() {
   try {
@@ -93,6 +94,7 @@ export async function POST(req: Request) {
         calendarIds: z.array(z.string()),
       }),
       z.object({ action: z.literal("sync_calendar") }),
+      z.object({ action: z.literal("sync_classroom") }),
       z.object({ action: z.literal("scan_gmail") }),
       z.object({
         action: z.literal("convert_gmail"),
@@ -149,6 +151,16 @@ export async function POST(req: Request) {
       case "sync_calendar": {
         const summary = await syncGoogleCalendars(user.id);
         return NextResponse.json({ summary });
+      }
+
+      case "sync_classroom": {
+        try {
+          const summary = await syncGoogleClassroom(user.id);
+          return NextResponse.json({ summary });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Unable to sync Google Classroom";
+          return NextResponse.json({ error: msg }, { status: 400 });
+        }
       }
 
       case "scan_gmail": {

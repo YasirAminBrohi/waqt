@@ -282,7 +282,7 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <RefreshCw className="h-4 w-4 text-[var(--accent)]" />
-            Google Calendar & Gmail Integration
+            Google Calendar, Gmail & Classroom Integration
           </CardTitle>
           <Badge
             variant={
@@ -294,30 +294,54 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
           {googleStatus?.integration?.status === "CONNECTED" ? (
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span>
                 Connected as{" "}
                 <strong>{googleStatus.integration.externalAccountEmail}</strong>
               </span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={async () => {
-                  await fetch("/api/integrations/google", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "disconnect" }),
-                  });
-                  await load();
-                }}
-              >
-                Disconnect Google
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    const res = await fetch("/api/integrations/google", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "sync_classroom" }),
+                    });
+                    const json = await res.json();
+                    setSavedMsg(
+                      res.ok
+                        ? `Classroom synced: ${json.summary.coursesSynced} course(s), ${json.summary.assignmentsSynced} assignment(s), ${json.summary.tasksSynced} task(s).`
+                        : json.error || "Classroom sync failed"
+                    );
+                  }}
+                >
+                  Sync Classroom
+                </Button>
+                <Button variant="outline" size="sm" onClick={connectGoogle}>
+                  Reconnect Scopes
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={async () => {
+                    await fetch("/api/integrations/google", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "disconnect" }),
+                    });
+                    await load();
+                  }}
+                >
+                  Disconnect Google
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <p className="text-[var(--text-secondary)]">
-                Connect Google OAuth 2.0 for bidirectional Calendar sync and read-only Gmail extraction.
+                Connect Google OAuth 2.0 for bidirectional Calendar sync, Google Classroom assignments, and read-only Gmail extraction.
                 {!googleStatus?.oauthConfigured &&
                   " (Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET to .env to authorize.)"}
               </p>

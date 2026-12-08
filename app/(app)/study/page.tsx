@@ -10,6 +10,8 @@ import {
   Upload,
   CheckCircle2,
   CalendarPlus,
+  RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ interface CourseItem {
   code: string;
   instructor: string | null;
   color: string;
+  resources?: Array<{ title: string; url: string; type: string }> | null;
   semester: { academicYear: string; name: string };
   chapters: ChapterItem[];
   assignments: Array<{
@@ -49,6 +52,8 @@ interface CourseItem {
     title: string;
     dueDate: string | null;
     status: string;
+    score?: string | null;
+    externalUrl?: string | null;
   }>;
   studySessions: Array<{
     id: string;
@@ -76,6 +81,8 @@ export default function StudyPage() {
   const [newAssignDue, setNewAssignDue] = React.useState("");
   const [chapterNotes, setChapterNotes] = React.useState("");
   const [statusMsg, setStatusMsg] = React.useState("");
+  const [syncingClassroom, setSyncingClassroom] = React.useState(false);
+  const [needsGoogleConnect, setNeedsGoogleConnect] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const res = await fetch("/api/study");
@@ -201,6 +208,49 @@ export default function StudyPage() {
     }
   }
 
+  async function syncClassroom() {
+    setSyncingClassroom(true);
+    setStatusMsg("");
+    setNeedsGoogleConnect(false);
+    try {
+      const res = await fetch("/api/integrations/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_classroom" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        const msg = json.error || "Unable to sync Google Classroom.";
+        setStatusMsg(msg);
+        if (/connect|permission|scope|authorize/i.test(msg)) {
+          setNeedsGoogleConnect(true);
+        }
+        return;
+      }
+      const s = json.summary;
+      setStatusMsg(
+        `Synced Google Classroom: ${s.coursesSynced} course(s), ${s.assignmentsSynced} assignment(s), ${s.tasksSynced} task(s), and ${s.calendarEventsSynced} calendar deadline(s).`
+      );
+      await load();
+    } finally {
+      setSyncingClassroom(false);
+    }
+  }
+
+  async function connectGoogleForClassroom() {
+    const res = await fetch("/api/integrations/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "connect" }),
+    });
+    const json = await res.json();
+    if (json.authUrl) {
+      window.location.href = json.authUrl;
+    } else if (json.error) {
+      setStatusMsg(json.error);
+    }
+  }
+
   async function uploadChapterFile(chapterId: string, file: File) {
     const fd = new FormData();
     fd.append("file", file);
@@ -228,7 +278,18 @@ export default function StudyPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={syncClassroom}
+            disabled={syncingClassroom}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${syncingClassroom ? "animate-spin" : ""}`}
+            />
+            {syncingClassroom ? "Syncing GCR..." : "Sync Google Classroom"}
+          </Button>
           {currentCourse && (
             <Button variant="secondary" size="sm" onClick={generateRevisionPlan}>
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
@@ -243,9 +304,14 @@ export default function StudyPage() {
       </div>
 
       {statusMsg && (
-        <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent)]">
-          {statusMsg}
-        </p>
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent)] flex flex-wrap items-center justify-between gap-2">
+          <span>{statusMsg}</span>
+          {needsGoogleConnect && (
+            <Button size="sm" onClick={connectGoogleForClassroom}>
+              Authorize Google Classroom
+            </Button>
+          )}
+        </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -405,10 +471,28 @@ export default function StudyPage() {
                   {currentCourse.assignments.map((a) => (
                     <div
                       key={a.id}
-                      className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs"
                     >
-                      <span>{a.title}</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="truncate">{a.title}</span>
+                        {a.score && (
+                          <Badge variant="default" className="text-[10px]">
+                            {a.score}
+                          </Badge>
+                        )}
+                        {a.externalUrl && (
+                          <a
+                            href={a.externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open in Google Classroom"
+                            className="text-[var(--accent)] hover:opacity-80 shrink-0"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
                         {a.dueDate && (
                           <span className="text-[11px] text-[var(--text-muted)]">
                             {new Date(a.dueDate).toLocaleDateString("en-GB")}
