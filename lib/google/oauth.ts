@@ -17,11 +17,12 @@ export function isGoogleOAuthConfigured(): boolean {
   );
 }
 
-export function createOAuthClient(): OAuth2Client {
+export function createOAuthClient(redirectUriOverride?: string): OAuth2Client {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   const redirectUri =
     process.env.GOOGLE_REDIRECT_URI ||
+    redirectUriOverride ||
     `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/api/integrations/google/callback`;
 
   if (!clientId || !clientSecret) {
@@ -32,11 +33,16 @@ export function createOAuthClient(): OAuth2Client {
   return new OAuth2Client(clientId, clientSecret, redirectUri);
 }
 
-export function generateGoogleAuthUrl(userId: string): {
+export function generateGoogleAuthUrl(
+  userId: string,
+  origin?: string
+): {
   url: string;
   state: string;
 } {
-  const client = createOAuthClient();
+  const client = createOAuthClient(
+    origin ? `${origin}/api/integrations/google/callback` : undefined
+  );
   const nonce = crypto.randomBytes(16).toString("hex");
   const statePayload = JSON.stringify({ userId, nonce, ts: Date.now() });
   const state = Buffer.from(encryptSecret(statePayload)).toString("base64url");

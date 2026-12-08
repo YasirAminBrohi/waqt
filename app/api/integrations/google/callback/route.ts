@@ -10,11 +10,12 @@ import {
 import { recordAuditLog } from "@/lib/security/audit";
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
+  const reqUrl = new URL(req.url);
+  const { searchParams } = reqUrl;
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const error = searchParams.get("error");
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || reqUrl.origin;
 
   if (error || !code || !state) {
     return NextResponse.redirect(
@@ -24,7 +25,9 @@ export async function GET(req: Request) {
 
   try {
     const { userId } = verifyGoogleOAuthState(state);
-    const client = createOAuthClient();
+    const client = createOAuthClient(
+      `${reqUrl.origin}/api/integrations/google/callback`
+    );
     const { tokens } = await client.getToken(code);
     client.setCredentials(tokens);
 

@@ -123,7 +123,8 @@ export async function POST(req: Request) {
             { status: 400 }
           );
         }
-        const { url } = generateGoogleAuthUrl(user.id);
+        const { origin } = new URL(req.url);
+        const { url } = generateGoogleAuthUrl(user.id, origin);
         return NextResponse.json({ authUrl: url });
       }
 
