@@ -41,7 +41,7 @@ export async function resolveUserAIProvider(
   if (process.env.GEMINI_API_KEY) {
     return {
       provider: AIProvider.GEMINI,
-      model: process.env.GEMINI_DEFAULT_MODEL || "gemini-2.5-flash",
+      model: process.env.GEMINI_DEFAULT_MODEL || "gemini-3-flash-preview",
       apiKey: process.env.GEMINI_API_KEY,
     };
   }
@@ -165,6 +165,7 @@ async function callGemini(
   req: AICompletionRequest
 ): Promise<AICompletionResponse> {
   if (!req.apiKey) throw new Error("Gemini API key missing");
+  const apiKey = req.apiKey;
 
   const systemParts = req.messages
     .filter((m) => m.role === "system")
@@ -183,26 +184,38 @@ async function callGemini(
     parameters: t.parameters,
   }));
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    req.model
-  )}:generateContent?key=${encodeURIComponent(req.apiKey)}`;
+  let activeModel = req.model;
+  const invokeGemini = async (modelName: string) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...(systemParts.length > 0
-        ? { systemInstruction: { parts: systemParts } }
-        : {}),
-      contents,
-      ...(functionDeclarations && functionDeclarations.length > 0
-        ? { tools: [{ functionDeclarations }] }
-        : {}),
-      generationConfig: {
-        temperature: req.temperature ?? 0.3,
-      },
-    }),
-  });
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(systemParts.length > 0
+          ? { systemInstruction: { parts: systemParts } }
+          : {}),
+        contents,
+        ...(functionDeclarations && functionDeclarations.length > 0
+          ? { tools: [{ functionDeclarations }] }
+          : {}),
+        generationConfig: {
+          temperature: req.temperature ?? 0.3,
+        },
+      }),
+    });
+  };
+
+  let response = await invokeGemini(activeModel);
+  if (
+    response.status === 404 &&
+    activeModel !== "gemini-3-flash-preview"
+  ) {
+    activeModel = "gemini-3-flash-preview";
+    response = await invokeGemini(activeModel);
+  }
 
   if (!response.ok) {
     const errText = await response.text();
@@ -238,7 +251,7 @@ async function callGemini(
     content: textContent,
     toolCalls,
     provider: AIProvider.GEMINI,
-    model: req.model,
+    model: activeModel,
   };
 }
 

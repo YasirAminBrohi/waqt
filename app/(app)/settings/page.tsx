@@ -56,7 +56,7 @@ export default function SettingsPage() {
   const [providers, setProviders] = React.useState<ProviderRow[]>([]);
   const [aiProvider, setAiProvider] = React.useState("GEMINI");
   const [aiLabel, setAiLabel] = React.useState("Primary Gemini");
-  const [aiModel, setAiModel] = React.useState("gemini-2.5-flash");
+  const [aiModel, setAiModel] = React.useState("gemini-3-flash-preview");
   const [aiKey, setAiKey] = React.useState("");
   const [aiBaseUrl, setAiBaseUrl] = React.useState("");
 
@@ -369,7 +369,7 @@ export default function SettingsPage() {
                 const p = e.target.value;
                 setAiProvider(p);
                 if (p === "OPENAI") setAiModel("gpt-4o-mini");
-                else if (p === "GEMINI") setAiModel("gemini-2.5-flash");
+                else if (p === "GEMINI") setAiModel("gemini-3-flash-preview");
                 else if (p === "ANTHROPIC") setAiModel("claude-sonnet-4-20250514");
                 else setAiModel("llama3.1");
               }}
