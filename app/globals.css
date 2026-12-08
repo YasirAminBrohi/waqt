@@ -68,3 +68,12 @@ body {
   background: var(--border-strong);
   border-radius: 9999px;
 }
+
+@keyframes waqt-loading {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}

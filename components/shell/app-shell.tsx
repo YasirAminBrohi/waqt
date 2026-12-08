@@ -30,11 +30,11 @@ import {
   LogOut,
   Menu,
   X,
-  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/providers/theme-provider";
+import { PoweredByZavni, WaqtLogo } from "@/components/brand/brand-mark";
 import { CommandPalette } from "./command-palette";
 import { QuickCaptureModal } from "./quick-capture";
 import { NotificationBell } from "./notification-bell";
@@ -113,9 +113,7 @@ export function AppShell({
       >
         <div className="shrink-0 flex h-14 items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
           <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-white">
-              <Clock className="h-4 w-4" />
-            </div>
+            <WaqtLogo size={32} priority />
             {!collapsed && (
               <div className="leading-none">
                 <span className="text-sm font-semibold tracking-tight">WAQT</span>
@@ -212,6 +210,11 @@ export function AppShell({
               <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
+          {!collapsed && (
+            <div className="mt-2 flex justify-center">
+              <PoweredByZavni compact />
+            </div>
+          )}
         </div>
       </aside>
 

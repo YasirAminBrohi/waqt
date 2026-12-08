@@ -3,11 +3,12 @@
 import * as React from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Clock, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
+import { PoweredByZavni, WaqtLogo } from "@/components/brand/brand-mark";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   Configuration:
@@ -86,9 +87,11 @@ export function SignInClient({
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-xs">
-            <Clock className="h-5 w-5" />
-          </div>
+          <WaqtLogo
+            size={48}
+            priority
+            className="mx-auto rounded-xl shadow-xs"
+          />
           <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
             WAQT
           </h1>
@@ -205,6 +208,10 @@ export function SignInClient({
             </div>
           </CardContent>
         </Card>
+
+        <div className="flex justify-center pt-1">
+          <PoweredByZavni />
+        </div>
       </div>
     </div>
   );
