@@ -3,6 +3,7 @@ import { MeetingType, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const createMeetingSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -91,6 +92,14 @@ export async function POST(req: Request) {
           : undefined,
       },
       include: { agendaItems: true, decisions: true, followUpTasks: true },
+    });
+
+    await upsertTargetReminder({
+      userId: user.id,
+      targetType: "MEETING",
+      targetId: meeting.id,
+      title: `Meeting: ${meeting.title}`,
+      dueAt: startTime,
     });
 
     return NextResponse.json({ meeting }, { status: 201 });

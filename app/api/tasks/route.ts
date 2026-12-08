@@ -8,6 +8,7 @@ import {
   requireSessionUser,
 } from "@/lib/auth/session";
 import { getDayBoundsUtc } from "@/lib/utils/date";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(240),
@@ -19,6 +20,7 @@ const createTaskSchema = z.object({
   scheduledStart: z.string().nullable().optional(),
   scheduledEnd: z.string().nullable().optional(),
   estimatedMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  reminderMinutesBefore: z.number().int().min(0).max(10080).optional(),
   recurrenceRule: z.string().max(200).nullable().optional(),
   notes: z.string().max(10000).nullable().optional(),
   isDailyPriority: z.boolean().optional(),
@@ -164,15 +166,15 @@ export async function POST(req: Request) {
       },
     });
 
-    if (task.dueDate) {
-      await prisma.reminder.create({
-        data: {
-          userId: user.id,
-          targetType: "TASK",
-          targetId: task.id,
-          title: `Task due: ${task.title}`,
-          remindAt: new Date(task.dueDate.getTime() - 60 * 60_000),
-        },
+    const reminderAnchor = task.scheduledStart ?? task.dueDate;
+    if (reminderAnchor && task.status !== TaskStatus.DONE && task.status !== TaskStatus.CANCELLED) {
+      await upsertTargetReminder({
+        userId: user.id,
+        targetType: "TASK",
+        targetId: task.id,
+        title: `Task due: ${task.title}`,
+        dueAt: reminderAnchor,
+        reminderMinutesBefore: parsed.reminderMinutesBefore,
       });
     }
 

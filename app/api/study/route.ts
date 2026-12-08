@@ -9,6 +9,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
 import { findAvailableSlots } from "@/lib/ai/scheduler";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 
 const actionSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -212,6 +216,15 @@ export async function POST(req: Request) {
             weight: parsed.weight,
           },
         });
+        if (assignment.dueDate) {
+          await upsertTargetReminder({
+            userId: user.id,
+            targetType: "ASSIGNMENT",
+            targetId: assignment.id,
+            title: `Assignment due: ${assignment.title} (${course.code})`,
+            dueAt: assignment.dueDate,
+          });
+        }
         return NextResponse.json({ assignment }, { status: 201 });
       }
 
@@ -260,6 +273,13 @@ export async function POST(req: Request) {
             plannedEnd: end,
             notes: parsed.notes,
           },
+        });
+        await upsertTargetReminder({
+          userId: user.id,
+          targetType: "STUDY_SESSION",
+          targetId: session.id,
+          title: `Study session: ${session.title} (${course.code})`,
+          dueAt: start,
         });
         return NextResponse.json({ session }, { status: 201 });
       }
@@ -367,6 +387,9 @@ export async function PATCH(req: Request) {
         where: { id: existing.id },
         data: { status: parsed.status, score: parsed.score ?? existing.score },
       });
+      if (parsed.status !== AssignmentStatus.PENDING) {
+        await cancelTargetReminders(user.id, "ASSIGNMENT", existing.id);
+      }
       return NextResponse.json({ assignment: updated });
     }
 

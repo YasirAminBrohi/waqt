@@ -128,6 +128,17 @@ enum SubscriptionFrequency {
   YEARLY
 }
 
+enum LoanDirection {
+  LENT
+  BORROWED
+}
+
+enum LoanStatus {
+  OPEN
+  PARTIAL
+  SETTLED
+}
+
 enum ReadingStatus {
   TO_READ
   READING
@@ -255,6 +266,7 @@ model User {
   budgets             Budget[]
   savingsGoals        SavingsGoal[]
   subscriptions       Subscription[]
+  loans               LoanRecord[]
   activityLogs        ActivityLog[]
   sleepLogs           SleepLog[]
   hydrationLogs       HydrationLog[]
@@ -1026,6 +1038,26 @@ model Subscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, nextBillingDate])
+}
+
+model LoanRecord {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @db.Uuid
+  direction      LoanDirection
+  personName     String
+  amount         Decimal       @db.Decimal(14, 2)
+  returnedAmount Decimal       @default(0) @db.Decimal(14, 2)
+  currency       String        @default("PKR")
+  givenAt        DateTime      @default(now()) @db.Timestamptz(3)
+  dueDate        DateTime?     @db.Timestamptz(3)
+  status         LoanStatus    @default(OPEN)
+  notes          String?       @db.Text
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, dueDate])
 }
 
 // ============================================================================

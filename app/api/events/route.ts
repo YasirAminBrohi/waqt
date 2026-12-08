@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
 import { detectCalendarConflicts } from "@/lib/ai/scheduler";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const createEventSchema = z.object({
   calendarId: z.string().uuid().optional(),
@@ -171,20 +172,14 @@ export async function POST(req: Request) {
       },
     });
 
-    if (parsed.reminderMinutesBefore !== undefined) {
-      const remindAt = new Date(
-        startTime.getTime() - parsed.reminderMinutesBefore * 60_000
-      );
-      await prisma.reminder.create({
-        data: {
-          userId: user.id,
-          targetType: "EVENT",
-          targetId: event.id,
-          title: `Upcoming event: ${event.title}`,
-          remindAt,
-        },
-      });
-    }
+    await upsertTargetReminder({
+      userId: user.id,
+      targetType: "EVENT",
+      targetId: event.id,
+      title: `Upcoming event: ${event.title}`,
+      dueAt: startTime,
+      reminderMinutesBefore: parsed.reminderMinutesBefore,
+    });
 
     return NextResponse.json({ event, conflicts }, { status: 201 });
   } catch (error) {

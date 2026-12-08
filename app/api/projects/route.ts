@@ -3,6 +3,7 @@ import { Priority, ProjectStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const createProjectSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -73,6 +74,16 @@ export async function POST(req: Request) {
       },
       include: { milestones: true, tasks: true },
     });
+
+    if (project.deadline) {
+      await upsertTargetReminder({
+        userId: user.id,
+        targetType: "PROJECT",
+        targetId: project.id,
+        title: `Project deadline: ${project.title}`,
+        dueAt: project.deadline,
+      });
+    }
 
     return NextResponse.json({ project }, { status: 201 });
   } catch (error) {

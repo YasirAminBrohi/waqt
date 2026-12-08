@@ -10,13 +10,30 @@ import {
   Repeat,
   AlertTriangle,
   Trash2,
+  ArrowLeftRight,
+  CheckCircle2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { formatMoney } from "@/lib/utils/money";
+
+interface LoanItem {
+  id: string;
+  direction: "LENT" | "BORROWED";
+  personName: string;
+  amount: string;
+  returnedAmount: string;
+  remainingAmount: string;
+  currency: string;
+  givenAt: string;
+  dueDate: string | null;
+  status: "OPEN" | "PARTIAL" | "SETTLED";
+  notes: string | null;
+}
 
 interface FinancePayload {
   currency: string;
@@ -40,6 +57,9 @@ interface FinancePayload {
     budgetLimit: string | null;
     budgetRemaining: string | null;
     budgetPercentUsed: number;
+    totalLentOpen: string;
+    totalBorrowedOpen: string;
+    netLoanPosition: string;
   };
   allocationProgress: Array<{
     id: string;
@@ -66,6 +86,15 @@ interface FinancePayload {
     frequency: string;
     nextBillingDate: string;
   }>;
+  loans: LoanItem[];
+}
+
+function nowLocalInput(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
 }
 
 export default function FinancePage() {
@@ -77,6 +106,14 @@ export default function FinancePage() {
   const [txDesc, setTxDesc] = React.useState("");
   const [txCatId, setTxCatId] = React.useState("");
   const [txMethod, setTxMethod] = React.useState("Card");
+
+  // Lending & Borrowing form
+  const [loanDir, setLoanDir] = React.useState<"LENT" | "BORROWED">("LENT");
+  const [loanPerson, setLoanPerson] = React.useState("");
+  const [loanAmount, setLoanAmount] = React.useState("");
+  const [loanGivenAt, setLoanGivenAt] = React.useState(nowLocalInput);
+  const [loanDueAt, setLoanDueAt] = React.useState("");
+  const [loanNotes, setLoanNotes] = React.useState("");
 
   // Budget form
   const [budgetLimit, setBudgetLimit] = React.useState("");
@@ -116,6 +153,31 @@ export default function FinancePage() {
     if (res.ok) {
       setTxAmount("");
       setTxDesc("");
+      await load();
+    }
+  }
+
+  async function addLoan(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/finance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "loan",
+        direction: loanDir,
+        personName: loanPerson.trim(),
+        amount: Number(loanAmount),
+        givenAt: loanGivenAt ? new Date(loanGivenAt).toISOString() : undefined,
+        dueDate: loanDueAt ? new Date(loanDueAt).toISOString() : null,
+        notes: loanNotes.trim() || undefined,
+      }),
+    });
+    if (res.ok) {
+      setLoanPerson("");
+      setLoanAmount("");
+      setLoanDueAt("");
+      setLoanNotes("");
+      setLoanGivenAt(nowLocalInput());
       await load();
     }
   }
@@ -189,12 +251,12 @@ export default function FinancePage() {
           Personal Finance ({data.currency})
         </h1>
         <p className="text-xs text-[var(--text-muted)]">
-          Manual transaction ledger, exact decimal budgeting, savings goals, and recurring subscriptions.
+          Manual transaction ledger, lending &amp; borrowing with timestamps, budgets, savings, and subscriptions.
         </p>
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <Card>
           <CardContent className="p-4">
             <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
@@ -235,10 +297,27 @@ export default function FinancePage() {
             </p>
           </CardContent>
         </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
+              <ArrowLeftRight className="h-3.5 w-3.5 text-[var(--accent)]" />
+              Lent / Borrowed
+            </p>
+            <p className="text-xs font-semibold tabular-nums mt-1.5">
+              <span className="text-emerald-600 dark:text-emerald-400">
+                +{formatMoney(data.summary.totalLentOpen, data.currency)}
+              </span>
+              {" · "}
+              <span className="text-amber-600 dark:text-amber-400">
+                -{formatMoney(data.summary.totalBorrowedOpen, data.currency)}
+              </span>
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Ledger */}
+        {/* Left: Ledger + Lending & Borrowing */}
         <div className="lg:col-span-7 space-y-4">
           <Card>
             <CardHeader>
@@ -346,6 +425,216 @@ export default function FinancePage() {
                   </div>
                 ))
               )}
+            </CardContent>
+          </Card>
+
+          {/* Lending & Borrowing */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ArrowLeftRight className="h-4 w-4 text-[var(--accent)]" />
+                Lending &amp; Borrowing
+              </CardTitle>
+              <Badge>{data.loans.length}</Badge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={addLoan} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div className="sm:col-span-4">
+                  <Label>Type</Label>
+                  <Select
+                    value={loanDir}
+                    onChange={(e) => setLoanDir(e.target.value as "LENT" | "BORROWED")}
+                  >
+                    <option value="LENT">I Lent (To Person)</option>
+                    <option value="BORROWED">I Borrowed (From Person)</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-5">
+                  <Label>{loanDir === "LENT" ? "Lent To" : "Borrowed From"}</Label>
+                  <Input
+                    value={loanPerson}
+                    onChange={(e) => setLoanPerson(e.target.value)}
+                    placeholder="Person name..."
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Label>Amount ({data.currency})</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={loanAmount}
+                    onChange={(e) => setLoanAmount(e.target.value)}
+                    placeholder="5000"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <Label>Date &amp; Time</Label>
+                  <Input
+                    type="datetime-local"
+                    value={loanGivenAt}
+                    onChange={(e) => setLoanGivenAt(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <Label>Repayment Due (2h reminder)</Label>
+                  <Input
+                    type="datetime-local"
+                    value={loanDueAt}
+                    onChange={(e) => setLoanDueAt(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-end">
+                  <Button type="submit" className="w-full">
+                    Add
+                  </Button>
+                </div>
+                <div className="sm:col-span-12">
+                  <Input
+                    value={loanNotes}
+                    onChange={(e) => setLoanNotes(e.target.value)}
+                    placeholder="Optional note (reason, bank/cash transfer ref)..."
+                  />
+                </div>
+              </form>
+
+              <div className="divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)]">
+                {data.loans.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+                    No lending or borrowing records yet.
+                  </p>
+                ) : (
+                  data.loans.map((l) => (
+                    <div
+                      key={l.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={
+                              l.direction === "LENT" ? "success" : "warning"
+                            }
+                          >
+                            {l.direction === "LENT" ? "Lent To" : "Borrowed From"}
+                          </Badge>
+                          <span className="font-semibold">{l.personName}</span>
+                          <Badge
+                            variant={
+                              l.status === "SETTLED"
+                                ? "success"
+                                : l.status === "PARTIAL"
+                                  ? "warning"
+                                  : "default"
+                            }
+                          >
+                            {l.status}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Time: {new Date(l.givenAt).toLocaleString("en-GB", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })}
+                          {l.dueDate &&
+                            ` · Due: ${new Date(l.dueDate).toLocaleString("en-GB", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                            })}`}
+                        </p>
+                        {l.notes && (
+                          <p className="text-[11px] text-[var(--text-secondary)]">
+                            {l.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <p className="font-semibold tabular-nums">
+                            {formatMoney(l.remainingAmount, l.currency)}
+                          </p>
+                          {l.status === "PARTIAL" && (
+                            <p className="text-[10px] text-[var(--text-muted)] tabular-nums">
+                              of {formatMoney(l.amount, l.currency)}
+                            </p>
+                          )}
+                        </div>
+                        {l.status !== "SETTLED" && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={async () => {
+                                const input = window.prompt(
+                                  `Amount ${l.direction === "LENT" ? "received back" : "repaid"} (${l.currency})?`,
+                                  l.remainingAmount
+                                );
+                                if (!input) return;
+                                const amt = Number(input);
+                                if (!Number.isFinite(amt) || amt <= 0) return;
+                                await fetch("/api/finance", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    kind: "loan",
+                                    id: l.id,
+                                    addReturnedAmount: amt,
+                                  }),
+                                });
+                                await load();
+                              }}
+                            >
+                              Pay
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Mark settled"
+                              onClick={async () => {
+                                await fetch("/api/finance", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    kind: "loan",
+                                    id: l.id,
+                                    markSettled: true,
+                                  }),
+                                });
+                                await load();
+                              }}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            </Button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch(`/api/finance?kind=loan&id=${l.id}`, {
+                              method: "DELETE",
+                            });
+                            await load();
+                          }}
+                          className="text-[var(--text-muted)] hover:text-red-500 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -497,7 +786,7 @@ export default function FinancePage() {
                   required
                 />
                 <Button type="submit" size="sm" className="col-span-3">
-                  Add Subscription & Reminder
+                  Add Subscription &amp; Reminder
                 </Button>
               </form>
 

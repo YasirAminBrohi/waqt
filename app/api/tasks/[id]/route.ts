@@ -4,6 +4,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
 import { detectCalendarConflicts } from "@/lib/ai/scheduler";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 
 const updateTaskSchema = z.object({
   title: z.string().trim().min(1).max(240).optional(),
@@ -164,6 +168,21 @@ export async function PATCH(
       },
     });
 
+    if (
+      task.status === TaskStatus.DONE ||
+      task.status === TaskStatus.CANCELLED
+    ) {
+      await cancelTargetReminders(user.id, "TASK", task.id);
+    } else {
+      await upsertTargetReminder({
+        userId: user.id,
+        targetType: "TASK",
+        targetId: task.id,
+        title: `Task due: ${task.title}`,
+        dueAt: task.scheduledStart ?? task.dueDate,
+      });
+    }
+
     return NextResponse.json({ task, conflicts });
   } catch (error) {
     return handleApiError(error);
@@ -183,6 +202,7 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
+    await cancelTargetReminders(user.id, "TASK", existing.id);
     await prisma.task.delete({ where: { id: existing.id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {

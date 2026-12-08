@@ -8,6 +8,7 @@ import {
   requireSessionUser,
 } from "@/lib/auth/session";
 import { getTodayDateKey } from "@/lib/utils/date";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const postSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -83,6 +84,15 @@ export async function POST(req: Request) {
           targetDate: parsed.targetDate ? new Date(parsed.targetDate) : null,
         },
       });
+      if (goal.targetDate) {
+        await upsertTargetReminder({
+          userId: user.id,
+          targetType: "GOAL",
+          targetId: goal.id,
+          title: `Goal target: ${goal.title}`,
+          dueAt: goal.targetDate,
+        });
+      }
       return NextResponse.json({ goal }, { status: 201 });
     }
 

@@ -262,9 +262,10 @@ export default function TasksPage() {
               <option value="URGENT">Urgent</option>
             </Select>
             <Input
-              type="date"
+              type="datetime-local"
               value={newDue}
               onChange={(e) => setNewDue(e.target.value)}
+              title="Due date & time (reminder defaults to 2h before)"
               className="sm:col-span-2"
             />
             <Button type="submit" className="sm:col-span-1">

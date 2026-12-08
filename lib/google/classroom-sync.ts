@@ -9,6 +9,10 @@ import {
 import { fromZonedTime } from "date-fns-tz";
 import { prisma } from "@/lib/database/prisma";
 import { getUserPreferences } from "@/lib/database/preferences";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 import { recordAuditLog } from "@/lib/security/audit";
 import { getAuthorizedGoogleClient } from "./oauth";
 
@@ -335,30 +339,16 @@ export async function syncGoogleClassroom(
         calendarEventId = event.id;
         summary.calendarEventsSynced++;
 
-        if (
-          assignmentStatus === AssignmentStatus.PENDING &&
-          dueDate.getTime() > Date.now()
-        ) {
-          const existingReminder = await prisma.reminder.findFirst({
-            where: {
-              userId,
-              targetType: "ASSIGNMENT",
-              targetId: assignment.id,
-            },
+        if (assignmentStatus === AssignmentStatus.PENDING) {
+          await upsertTargetReminder({
+            userId,
+            targetType: "ASSIGNMENT",
+            targetId: assignment.id,
+            title: `Classroom due: ${work.title} (${course.code})`,
+            dueAt: dueDate,
           });
-          if (!existingReminder) {
-            await prisma.reminder.create({
-              data: {
-                userId,
-                targetType: "ASSIGNMENT",
-                targetId: assignment.id,
-                title: `Classroom due: ${work.title} (${course.code})`,
-                remindAt: new Date(
-                  Math.max(Date.now() + 60_000, dueDate.getTime() - 2 * 3600_000)
-                ),
-              },
-            });
-          }
+        } else {
+          await cancelTargetReminders(userId, "ASSIGNMENT", assignment.id);
         }
       }
 

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  LoanDirection,
+  LoanStatus,
   Prisma,
   SubscriptionFrequency,
   TransactionType,
@@ -13,6 +15,10 @@ import {
 } from "@/lib/auth/session";
 import { addMoney, percentageOf, subtractMoney, toDecimal } from "@/lib/utils/money";
 import { getMonthBoundsUtc } from "@/lib/utils/date";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 
 const postSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -57,6 +63,17 @@ const postSchema = z.discriminatedUnion("kind", [
     nextBillingDate: z.string(),
     reminderDaysBefore: z.number().int().min(0).max(30).default(3),
   }),
+  z.object({
+    kind: z.literal("loan"),
+    direction: z.nativeEnum(LoanDirection),
+    personName: z.string().trim().min(1).max(120),
+    amount: z.number().positive(),
+    currency: z.string().min(3).max(5).optional(),
+    givenAt: z.string().optional(),
+    dueDate: z.string().nullable().optional(),
+    notes: z.string().max(1000).optional(),
+    reminderMinutesBefore: z.number().int().min(0).max(10080).optional(),
+  }),
 ]);
 
 export async function GET() {
@@ -71,7 +88,7 @@ export async function GET() {
       prefs.timezone
     );
 
-    const [categories, transactions, budget, savingsGoals, subscriptions] =
+    const [categories, transactions, budget, savingsGoals, subscriptions, loans] =
       await Promise.all([
         prisma.financeCategory.findMany({
           where: { userId: user.id },
@@ -101,6 +118,10 @@ export async function GET() {
           where: { userId: user.id },
           orderBy: { nextBillingDate: "asc" },
         }),
+        prisma.loanRecord.findMany({
+          where: { userId: user.id },
+          orderBy: [{ status: "asc" }, { dueDate: "asc" }, { givenAt: "desc" }],
+        }),
       ]);
 
     const monthTxs = transactions.filter(
@@ -118,7 +139,18 @@ export async function GET() {
         .map((t) => t.amount.toString())
     );
 
-    // Budget progress & category alerts
+    const openLoans = loans.filter((l) => l.status !== LoanStatus.SETTLED);
+    const totalLentOpen = addMoney(
+      ...openLoans
+        .filter((l) => l.direction === LoanDirection.LENT)
+        .map((l) => subtractMoney(l.amount.toString(), l.returnedAmount.toString()).toFixed(2))
+    );
+    const totalBorrowedOpen = addMoney(
+      ...openLoans
+        .filter((l) => l.direction === LoanDirection.BORROWED)
+        .map((l) => subtractMoney(l.amount.toString(), l.returnedAmount.toString()).toFixed(2))
+    );
+
     const allocationProgress = (budget?.allocations ?? []).map((alloc) => {
       const spent = addMoney(
         ...monthTxs
@@ -154,6 +186,9 @@ export async function GET() {
         budgetPercentUsed: budget
           ? percentageOf(totalExpense, budget.totalLimit.toString())
           : 0,
+        totalLentOpen: totalLentOpen.toFixed(2),
+        totalBorrowedOpen: totalBorrowedOpen.toFixed(2),
+        netLoanPosition: subtractMoney(totalLentOpen, totalBorrowedOpen).toFixed(2),
       },
       budget,
       allocationProgress,
@@ -162,6 +197,13 @@ export async function GET() {
         percent: percentageOf(sg.currentAmount.toString(), sg.targetAmount.toString()),
       })),
       subscriptions,
+      loans: loans.map((l) => ({
+        ...l,
+        remainingAmount: subtractMoney(
+          l.amount.toString(),
+          l.returnedAmount.toString()
+        ).toFixed(2),
+      })),
     });
   } catch (error) {
     return handleApiError(error);
@@ -253,7 +295,50 @@ export async function POST(req: Request) {
           targetDate: parsed.targetDate ? new Date(parsed.targetDate) : null,
         },
       });
+      if (goal.targetDate) {
+        await upsertTargetReminder({
+          userId: user.id,
+          targetType: "SAVINGS",
+          targetId: goal.id,
+          title: `Savings target: ${goal.name}`,
+          dueAt: goal.targetDate,
+        });
+      }
       return NextResponse.json({ savingsGoal: goal }, { status: 201 });
+    }
+
+    if (parsed.kind === "loan") {
+      const givenAt = parsed.givenAt ? new Date(parsed.givenAt) : new Date();
+      const dueDate = parsed.dueDate ? new Date(parsed.dueDate) : null;
+      const loanCurrency = parsed.currency || currency;
+      const loan = await prisma.loanRecord.create({
+        data: {
+          userId: user.id,
+          direction: parsed.direction,
+          personName: parsed.personName,
+          amount: new Prisma.Decimal(toDecimal(parsed.amount).toFixed(2)),
+          currency: loanCurrency,
+          givenAt,
+          dueDate,
+          notes: parsed.notes,
+        },
+      });
+
+      if (dueDate) {
+        await upsertTargetReminder({
+          userId: user.id,
+          targetType: "LOAN",
+          targetId: loan.id,
+          title:
+            loan.direction === LoanDirection.LENT
+              ? `Collect ${loanCurrency} ${loan.amount} from ${loan.personName}`
+              : `Repay ${loanCurrency} ${loan.amount} to ${loan.personName}`,
+          dueAt: dueDate,
+          reminderMinutesBefore: parsed.reminderMinutesBefore,
+        });
+      }
+
+      return NextResponse.json({ loan }, { status: 201 });
     }
 
     const nextBilling = new Date(parsed.nextBillingDate);
@@ -269,16 +354,14 @@ export async function POST(req: Request) {
       },
     });
 
-    await prisma.reminder.create({
-      data: {
-        userId: user.id,
-        targetType: "SUBSCRIPTION",
-        targetId: sub.id,
-        title: `Subscription renewal: ${sub.name} (${currency} ${sub.amount})`,
-        remindAt: new Date(
-          nextBilling.getTime() - parsed.reminderDaysBefore * 86400_000
-        ),
-      },
+    await upsertTargetReminder({
+      userId: user.id,
+      targetType: "SUBSCRIPTION",
+      targetId: sub.id,
+      title: `Subscription renewal: ${sub.name} (${currency} ${sub.amount})`,
+      dueAt: nextBilling,
+      reminderMinutesBefore:
+        parsed.reminderDaysBefore > 0 ? parsed.reminderDaysBefore * 1440 : undefined,
     });
 
     return NextResponse.json({ subscription: sub }, { status: 201 });
@@ -290,25 +373,71 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const user = await requireSessionUser();
-    const body = z
-      .object({
+    const patchSchema = z.discriminatedUnion("kind", [
+      z.object({
         kind: z.literal("savings"),
         id: z.string().uuid(),
         addAmount: z.number().positive(),
-      })
-      .parse(await req.json());
+      }),
+      z.object({
+        kind: z.literal("loan"),
+        id: z.string().uuid(),
+        addReturnedAmount: z.number().positive().optional(),
+        markSettled: z.boolean().optional(),
+      }),
+    ]);
 
-    const existing = await prisma.savingsGoal.findFirst({
+    const body = patchSchema.parse(await req.json());
+
+    if (body.kind === "savings") {
+      const existing = await prisma.savingsGoal.findFirst({
+        where: { id: body.id, userId: user.id },
+      });
+      if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+      const next = addMoney(existing.currentAmount.toString(), body.addAmount);
+      const updated = await prisma.savingsGoal.update({
+        where: { id: existing.id },
+        data: { currentAmount: new Prisma.Decimal(next.toFixed(2)) },
+      });
+      return NextResponse.json({ savingsGoal: updated });
+    }
+
+    const existingLoan = await prisma.loanRecord.findFirst({
       where: { id: body.id, userId: user.id },
     });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existingLoan) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    const next = addMoney(existing.currentAmount.toString(), body.addAmount);
-    const updated = await prisma.savingsGoal.update({
-      where: { id: existing.id },
-      data: { currentAmount: new Prisma.Decimal(next.toFixed(2)) },
+    const totalDec = toDecimal(existingLoan.amount.toString());
+    let nextReturned = toDecimal(existingLoan.returnedAmount.toString());
+    if (body.markSettled) {
+      nextReturned = totalDec;
+    } else if (body.addReturnedAmount !== undefined) {
+      nextReturned = addMoney(nextReturned, body.addReturnedAmount);
+      if (nextReturned.greaterThan(totalDec)) {
+        nextReturned = totalDec;
+      }
+    }
+
+    const nextStatus = nextReturned.greaterThanOrEqualTo(totalDec)
+      ? LoanStatus.SETTLED
+      : nextReturned.greaterThan(0)
+        ? LoanStatus.PARTIAL
+        : LoanStatus.OPEN;
+
+    const updatedLoan = await prisma.loanRecord.update({
+      where: { id: existingLoan.id },
+      data: {
+        returnedAmount: new Prisma.Decimal(nextReturned.toFixed(2)),
+        status: nextStatus,
+      },
     });
-    return NextResponse.json({ savingsGoal: updated });
+
+    if (nextStatus === LoanStatus.SETTLED) {
+      await cancelTargetReminders(user.id, "LOAN", existingLoan.id);
+    }
+
+    return NextResponse.json({ loan: updatedLoan });
   } catch (error) {
     return handleApiError(error);
   }
@@ -326,7 +455,11 @@ export async function DELETE(req: Request) {
     if (kind === "transaction") {
       await prisma.transaction.deleteMany({ where: { id, userId: user.id } });
     } else if (kind === "subscription") {
+      await cancelTargetReminders(user.id, "SUBSCRIPTION", id);
       await prisma.subscription.deleteMany({ where: { id, userId: user.id } });
+    } else if (kind === "loan") {
+      await cancelTargetReminders(user.id, "LOAN", id);
+      await prisma.loanRecord.deleteMany({ where: { id, userId: user.id } });
     }
     return NextResponse.json({ deleted: true });
   } catch (error) {

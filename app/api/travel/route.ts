@@ -8,6 +8,7 @@ import {
   requireSessionUser,
 } from "@/lib/auth/session";
 import { toDecimal } from "@/lib/utils/money";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 const postSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -100,6 +101,13 @@ export async function POST(req: Request) {
           transactions: true,
         },
       });
+      await upsertTargetReminder({
+        userId: user.id,
+        targetType: "TRIP",
+        targetId: trip.id,
+        title: `Trip departure: ${trip.name} (${trip.destination})`,
+        dueAt: trip.startDate,
+      });
       return NextResponse.json({ trip }, { status: 201 });
     }
 
@@ -139,6 +147,15 @@ export async function POST(req: Request) {
           currency,
         },
       });
+      if (booking.startDate) {
+        await upsertTargetReminder({
+          userId: user.id,
+          targetType: "BOOKING",
+          targetId: booking.id,
+          title: `Travel booking: ${booking.title}`,
+          dueAt: booking.startDate,
+        });
+      }
       return NextResponse.json({ booking }, { status: 201 });
     }
 

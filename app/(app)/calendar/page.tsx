@@ -90,6 +90,7 @@ export default function CalendarPage() {
   const [location, setLocation] = React.useState("");
   const [recurrence, setRecurrence] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [reminderMin, setReminderMin] = React.useState("120");
   const [conflicts, setConflicts] = React.useState<string[]>([]);
   const [dragEventId, setDragEventId] = React.useState<string | null>(null);
 
@@ -162,6 +163,7 @@ export default function CalendarPage() {
       location: location || undefined,
       recurrenceRule: recurrence || undefined,
       notes: notes || undefined,
+      reminderMinutesBefore: Number(reminderMin),
     };
 
     const res = await fetch(editingId ? `/api/events/${editingId}` : "/api/events", {
@@ -728,6 +730,21 @@ export default function CalendarPage() {
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Room, address, or meeting link"
               />
+            </div>
+
+            <div>
+              <Label>Notification Reminder</Label>
+              <Select
+                value={reminderMin}
+                onChange={(e) => setReminderMin(e.target.value)}
+              >
+                <option value="120">2 hours before (Default)</option>
+                <option value="60">1 hour before</option>
+                <option value="30">30 minutes before</option>
+                <option value="15">15 minutes before</option>
+                <option value="0">At start time</option>
+                <option value="1440">1 day before</option>
+              </Select>
             </div>
 
             <div>

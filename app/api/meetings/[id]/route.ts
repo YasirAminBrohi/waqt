@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
+import { cancelTargetReminders } from "@/lib/notifications/service";
 
 const patchMeetingSchema = z.object({
   notes: z.string().optional(),
@@ -94,6 +95,7 @@ export async function DELETE(
       where: { id, userId: user.id },
     });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    await cancelTargetReminders(user.id, "MEETING", existing.id);
     await prisma.meeting.delete({ where: { id: existing.id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {

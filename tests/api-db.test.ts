@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { AIActionCategory, AIPermissionLevel } from "@prisma/client";
+import { AIActionCategory, AIPermissionLevel, LoanDirection, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/database/prisma";
 import { provisionNewUser } from "@/lib/auth/provision";
 import { detectCalendarConflicts, findAvailableSlots } from "@/lib/ai/scheduler";
 import { approveAndExecuteAIAction, runAITool, undoAIAction } from "@/lib/ai/tools";
+import { upsertTargetReminder } from "@/lib/notifications/service";
 
 let userAId = "";
 let userBId = "";
@@ -129,5 +130,29 @@ describe("PostgreSQL Domain & Security Integration", () => {
       where: { userId: userAId, title: "Integration Test Task" },
     });
     expect(afterUndoCount).toBe(0);
+  });
+
+  it("tracks lending/borrowing records and schedules reminders 2h before due time by default", async () => {
+    const givenAt = new Date();
+    const dueDate = new Date(Date.now() + 24 * 3600_000);
+    const loan = await prisma.loanRecord.create({
+      data: {
+        userId: userAId,
+        direction: LoanDirection.LENT,
+        personName: "Bilal",
+        amount: new Prisma.Decimal("5000.00"),
+        givenAt,
+        dueDate,
+      },
+    });
+    const reminder = await upsertTargetReminder({
+      userId: userAId,
+      targetType: "LOAN",
+      targetId: loan.id,
+      title: `Collect PKR 5000 from Bilal`,
+      dueAt: dueDate,
+    });
+    expect(reminder).not.toBeNull();
+    expect(dueDate.getTime() - reminder!.remindAt.getTime()).toBe(120 * 60_000);
   });
 });

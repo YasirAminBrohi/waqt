@@ -4,6 +4,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
 import { detectCalendarConflicts } from "@/lib/ai/scheduler";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 
 const updateEventSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -71,6 +75,14 @@ export async function PATCH(
       data: { syncStatus: SyncStatus.PENDING_PUSH },
     });
 
+    await upsertTargetReminder({
+      userId: user.id,
+      targetType: "EVENT",
+      targetId: event.id,
+      title: `Upcoming event: ${event.title}`,
+      dueAt: startTime,
+    });
+
     return NextResponse.json({ event, conflicts });
   } catch (error) {
     return handleApiError(error);
@@ -92,6 +104,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
+    await cancelTargetReminders(user.id, "EVENT", existing.id);
     await prisma.calendarEvent.delete({ where: { id: existing.id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {

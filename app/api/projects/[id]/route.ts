@@ -3,6 +3,10 @@ import { Priority, ProjectStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/database/prisma";
 import { handleApiError, requireSessionUser } from "@/lib/auth/session";
+import {
+  cancelTargetReminders,
+  upsertTargetReminder,
+} from "@/lib/notifications/service";
 
 const patchProjectSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -80,6 +84,18 @@ export async function PATCH(
       },
     });
 
+    if (project.status === ProjectStatus.COMPLETED || project.status === ProjectStatus.ARCHIVED) {
+      await cancelTargetReminders(user.id, "PROJECT", project.id);
+    } else {
+      await upsertTargetReminder({
+        userId: user.id,
+        targetType: "PROJECT",
+        targetId: project.id,
+        title: `Project deadline: ${project.title}`,
+        dueAt: project.deadline,
+      });
+    }
+
     return NextResponse.json({ project });
   } catch (error) {
     return handleApiError(error);
@@ -99,6 +115,7 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
     }
+    await cancelTargetReminders(user.id, "PROJECT", existing.id);
     await prisma.project.delete({ where: { id: existing.id } });
     return NextResponse.json({ deleted: true });
   } catch (error) {
