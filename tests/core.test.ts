@@ -4,6 +4,8 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { addMoney, subtractMoney, formatMoney, percentageOf } from "@/lib/utils/money";
 import { formatDate, formatTime } from "@/lib/utils/date";
 import { parseNaturalLanguageCapture } from "@/lib/ai/nl-parser";
+import { formatToolResultsMarkdown } from "@/lib/ai/agent";
+import { getWaqtReadmeGuidance, shouldIncludeReadmeContext } from "@/lib/ai/readme-context";
 import { classifyEmailSnippet } from "@/lib/google/gmail-sync";
 import { parseClassroomDueDate } from "@/lib/google/classroom-sync";
 
@@ -101,5 +103,51 @@ describe("Natural Language Capture & Gmail Classifier", () => {
     // 23:59 PKT (UTC+5) == 18:59 UTC
     expect(dt!.toISOString()).toBe("2026-12-15T18:59:00.000Z");
     expect(parseClassroomDueDate(null, null, "Asia/Karachi")).toBeNull();
+  });
+
+  it("formats AI tool results as readable Markdown instead of raw JSON", () => {
+    const md = formatToolResultsMarkdown(
+      [
+        {
+          name: "summarize_day",
+          result: {
+            status: "EXECUTED",
+            data: {
+              date: "2026-12-09T00:00:00.000Z",
+              eventCount: 1,
+              events: [
+                {
+                  title: "example",
+                  startTime: "2026-12-08T21:50:00.000Z",
+                  endTime: "2026-12-08T22:00:00.000Z",
+                },
+              ],
+              openTaskCount: 1,
+              topTasks: [
+                {
+                  title: "[Section: BCS-3A] Lab 2",
+                  priority: "MEDIUM",
+                  dueDate: "2026-09-01T13:59:00.000Z",
+                },
+              ],
+              studySessionsCount: 0,
+              activeHabitsCount: 0,
+            },
+          },
+        },
+      ],
+      { timezone: "Asia/Karachi", dateFormat: "DD/MM/YYYY", timeFormat: "12h" }
+    );
+
+    expect(md).toContain("## Daily Briefing");
+    expect(md).toContain("2:50 AM");
+    expect(md).toContain("[Section: BCS-3A] Lab 2");
+    expect(md).not.toContain('"status":"EXECUTED"');
+  });
+
+  it("detects README guidance queries and loads WAQT docs context", () => {
+    expect(shouldIncludeReadmeContext("Give me a WAQT README overview")).toBe(true);
+    expect(shouldIncludeReadmeContext("Schedule lunch tomorrow")).toBe(false);
+    expect(getWaqtReadmeGuidance()).toContain("WAQT");
   });
 });

@@ -9,6 +9,10 @@ import {
   RotateCcw,
   Shield,
   MessageSquare,
+  Volume2,
+  Square,
+  Copy,
+  BookOpen,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,6 +20,12 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MarkdownMessage } from "@/components/ai/markdown-message";
+
+interface ToolResultEntry {
+  name: string;
+  result: unknown;
+}
 
 interface AIMessage {
   id: string;
@@ -23,6 +33,7 @@ interface AIMessage {
   content: string;
   provider: string | null;
   model: string | null;
+  toolResults?: ToolResultEntry[] | null;
   createdAt: string;
 }
 
@@ -52,6 +63,50 @@ export default function AIPage() {
   const [contextModule, setContextModule] = React.useState("dashboard");
   const [input, setInput] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const [speakingId, setSpeakingId] = React.useState<string | null>(null);
+  const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const chatEndRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  function stripMarkdownForSpeech(markdown: string): string {
+    return markdown
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/[#*_`>|~]/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function toggleReadAloud(msg: AIMessage) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (speakingId === msg.id) {
+      window.speechSynthesis.cancel();
+      setSpeakingId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(
+      stripMarkdownForSpeech(msg.content)
+    );
+    utterance.onend = () => setSpeakingId(null);
+    utterance.onerror = () => setSpeakingId(null);
+    setSpeakingId(msg.id);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function copyMessage(msg: AIMessage) {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(msg.content);
+    setCopiedId(msg.id);
+    setTimeout(() => setCopiedId((prev) => (prev === msg.id ? null : prev)), 1500);
+  }
 
   const load = React.useCallback(async (convId?: string) => {
     const targetId = convId ?? conversationId;
@@ -71,6 +126,10 @@ export default function AIPage() {
   React.useEffect(() => {
     void Promise.resolve().then(() => load());
   }, [load]);
+
+  React.useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
 
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
@@ -202,24 +261,28 @@ export default function AIPage() {
             </Card>
 
             <Card className="lg:col-span-9 flex flex-col min-h-[480px]">
-              <CardContent className="flex-1 p-4 space-y-3 overflow-y-auto max-h-[420px]">
+              <CardContent className="flex-1 p-4 space-y-3 overflow-y-auto max-h-[520px]">
                 {messages.length === 0 ? (
                   <div className="py-12 text-center space-y-3">
                     <p className="text-xs text-[var(--text-muted)]">
-                      Ask WAQT AI to summarize your day, find open focus slots, schedule study, or create records.
+                      Ask WAQT AI to summarize your day, find open focus slots, schedule study, explain WAQT features, or create records.
                     </p>
                     <div className="flex flex-wrap justify-center gap-2">
                       {[
                         "Summarize my day and top priorities",
                         "When am I available for 60 minutes today?",
                         "Study AVL trees for two hours tomorrow",
+                        "Give me a WAQT README overview of modules & shortcuts",
                       ].map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => setInput(prompt)}
-                          className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs hover:bg-[var(--bg-subtle)] cursor-pointer inline-flex items-center gap-1.5"
                         >
+                          {prompt.includes("README") && (
+                            <BookOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          )}
                           {prompt}
                         </button>
                       ))}
@@ -229,21 +292,85 @@ export default function AIPage() {
                   messages.map((m) => (
                     <div
                       key={m.id}
-                      className={`rounded-xl p-3 text-xs leading-relaxed whitespace-pre-line ${
+                      className={`rounded-xl p-3 text-xs leading-relaxed ${
                         m.role === "USER"
-                          ? "ml-auto max-w-[80%] bg-[var(--accent)] text-white"
-                          : "mr-auto max-w-[88%] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                          ? "ml-auto max-w-[80%] bg-[var(--accent)] text-white whitespace-pre-line"
+                          : "mr-auto max-w-[90%] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                       }`}
                     >
-                      {m.content}
-                      {m.model && (
-                        <p className="mt-1.5 text-[10px] opacity-60">
-                          {m.provider} · {m.model}
-                        </p>
+                      {m.role === "USER" ? (
+                        m.content
+                      ) : (
+                        <>
+                          <MarkdownMessage content={m.content} />
+                          {Array.isArray(m.toolResults) && m.toolResults.length > 0 && (
+                            <div className="mt-2.5 pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {m.toolResults.map((tr, idx) => (
+                                  <Badge key={`${m.id}-tr-${idx}`} variant="default">
+                                    {tr.name}
+                                  </Badge>
+                                ))}
+                              </div>
+                              <details className="text-[10px] text-[var(--text-muted)]">
+                                <summary className="cursor-pointer hover:text-[var(--text-secondary)]">
+                                  Inspect tool payload
+                                </summary>
+                                <pre className="mt-1.5 max-h-40 overflow-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 font-mono text-[10px]">
+                                  {JSON.stringify(m.toolResults, null, 2)}
+                                </pre>
+                              </details>
+                            </div>
+                          )}
+                          <div className="mt-2 pt-1.5 border-t border-[var(--border-subtle)]/60 flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+                            <span>
+                              {m.model ? `${m.provider} · ${m.model}` : "WAQT AI"}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleReadAloud(m)}
+                                className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer"
+                                title={speakingId === m.id ? "Stop reading" : "Read aloud"}
+                              >
+                                {speakingId === m.id ? (
+                                  <>
+                                    <Square className="h-3 w-3" />
+                                    Stop
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="h-3 w-3" />
+                                    Read
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => copyMessage(m)}
+                                className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer"
+                                title="Copy Markdown"
+                              >
+                                {copiedId === m.id ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </>
                       )}
                     </div>
                   ))
                 )}
+                <div ref={chatEndRef} />
               </CardContent>
 
               <form
